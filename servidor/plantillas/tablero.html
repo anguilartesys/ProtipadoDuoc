@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="30">
+<title>LimpiaBot · Servidor</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f2f4f7; color: #111; }
+  header { background: #262626; color: #fff; padding: 20px 24px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: #c8c8c8; font-size: 14px; }
+  main { max-width: 900px; margin: 0 auto; padding: 20px 16px; }
+  .cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .cifras div { background: #fff; border-radius: 12px; padding: 14px; }
+  .cifras b { display: block; font-size: 26px; }
+  .cifras span { font-size: 13px; color: #555; }
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; background: #fff; border-radius: 12px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #ececec; }
+  th { background: #ececec; font-size: 12px; text-transform: uppercase; color: #555; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .vacio { text-align: center; color: #555; padding: 28px; }
+  @media (max-width: 600px) { .cifras { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>LimpiaBot · historial de limpiezas</h1>
+  <p>Datos recibidos por la API REST desde el robot. Se actualiza cada 30 s.</p>
+</header>
+<main>
+  <div class="cifras">
+    <div><b>{{ resumen.limpiezas }}</b><span>limpiezas</span></div>
+    <div><b>{{ resumen.minutos }}</b><span>minutos limpiando</span></div>
+    <div><b>{{ resumen.esquivados }}</b><span>obstáculos esquivados</span></div>
+    <div><b>{{ resumen.esquivados_por_minuto }}</b><span>obstáculos por minuto</span></div>
+  </div>
+  <table>
+    <tr><th>Robot</th><th>Inicio</th><th>Duración</th><th>Obstáculos</th><th>Terminó</th><th>Batería motores</th></tr>
+    {% for f in filas %}
+    <tr>
+      <td>{{ f.robot }}</td><td>{{ f.inicio }}</td>
+      <td class="num">{{ f.segundos // 60 }} min {{ f.segundos % 60 }} s</td>
+      <td class="num">{{ f.esquivados }}</td><td>{{ f.fin }}</td>
+      <td class="num">{{ '%.1f V' % f.volt_motores if f.volt_motores else '—' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="vacio">Todavía no llega ninguna limpieza.</td></tr>
+    {% endfor %}
+  </table>
+</main>
+</body>
+</html>

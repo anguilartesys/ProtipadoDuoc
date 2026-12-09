@@ -1,0 +1,87 @@
+# Pipeline de LimpiaBot. En cada push y pull request:
+#   1. prueba el servidor (estilo + pruebas de la API)
+#   2. prueba el firmware en la sala virtual (simulación)
+#   3. compila el firmware para el ESP32 y guarda el .bin
+# Si las tres pasan y el cambio está en main:
+#   4. arma la imagen Docker del servidor y la publica en GitHub Packages (ghcr.io)
+name: pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  probar-servidor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: servidor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Revisar estilo
+        run: ruff check .
+      - name: Pruebas de la API
+        run: pytest -v
+
+  simular-firmware:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: simulacion
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulación (falla si algún comportamiento no se cumple)
+        run: g++ -std=gnu++17 -O1 -I. -o simular simular.cpp && ./simular
+      - name: 10 corridas de 5 minutos
+        run: ./corridas.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corridas-simulacion
+          path: simulacion/corridas.csv
+
+  compilar-firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Instalar la placa ESP32 y las bibliotecas
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install ESP32Servo PubSubClient
+      - name: Compilar para ESP32 Dev Module
+        run: arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir binario firmware/LimpiaBot_ESP32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-esp32
+          path: binario/*.bin
+
+  publicar-servidor:
+    needs: [probar-servidor, simular-firmware, compilar-firmware]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: servidor
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/limpiabot-servidor:latest
+            ghcr.io/${{ github.repository_owner }}/limpiabot-servidor:${{ github.sha }}
