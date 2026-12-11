@@ -1,0 +1,250 @@
+[
+  {
+    "id": "a1b2c3d4e5f60001",
+    "type": "tab",
+    "label": "LimpiaBot ETL",
+    "disabled": false,
+    "info": "Extrae las limpiezas y eventos que el robot publica por MQTT, los transforma y los carga en Google Sheets (hojas Limpiezas y Eventos). Looker Studio lee esa planilla.\n\nVariables de entorno: URL_SHEETS, CLAVE_SHEETS, COLEGIO, ROBOT, ZONA_HORARIA. Ver etl/README.md."
+  },
+  {
+    "id": "a1b2c3d4e5f60002",
+    "type": "mqtt-broker",
+    "name": "HiveMQ público",
+    "broker": "broker.hivemq.com",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "a1b2c3d4e5f60003",
+    "type": "mqtt in",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Extraer: tópicos del robot",
+    "topic": "duocuc/siy6122/limpiabot/+",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "a1b2c3d4e5f60002",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 120,
+    "wires": [
+      [
+        "a1b2c3d4e5f60004"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60004",
+    "type": "switch",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Descarta estado y conexión",
+    "property": "topic",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "regex",
+        "v": "/limpieza$",
+        "vt": "str",
+        "case": false
+      },
+      {
+        "t": "regex",
+        "v": "/evento$",
+        "vt": "str",
+        "case": false
+      }
+    ],
+    "checkall": "false",
+    "repair": false,
+    "outputs": 2,
+    "x": 420,
+    "y": 120,
+    "wires": [
+      [
+        "a1b2c3d4e5f60005"
+      ],
+      [
+        "a1b2c3d4e5f60006"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60005",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Transformar limpieza",
+    "func": "// Entra: JSON de .../limpieza. Sale: una fila para la hoja «Limpiezas».\nconst d = msg.payload;\nif (typeof d !== \"object\" || d === null || d.robot === undefined || d.segundos === undefined || d.esquivados === undefined || d.fin === undefined) {\n    node.warn(\"Limpieza descartada: faltan datos\");\n    return null;\n}\n\nconst zona = env.get(\"ZONA_HORARIA\") || \"America/Santiago\";\nconst ahora = new Date();\nconst fecha = ahora.toLocaleDateString(\"es-CL\", { timeZone: zona, day: \"2-digit\", month: \"2-digit\", year: \"numeric\" });\n\nconst segundos = Number(d.segundos) || 0;\nconst esquivados = Number(d.esquivados) || 0;\nconst minutos = Math.round(segundos / 6) / 10;\nconst porMinuto = segundos > 0 ? Math.round(esquivados / (segundos / 60) * 10) / 10 : 0;\n\n// Mismo criterio que el servidor: batería agotada o atasco es un fin por seguridad\nconst fin = String(d.fin);\nconst seguridad = /^(bater[ií]a|atascado)/i.test(fin);\n\nmsg.payload = {\n    clave: env.get(\"CLAVE_SHEETS\"),\n    hoja: \"Limpiezas\",\n    fila: {\n        \"Fecha\": fecha,\n        \"Colegio\": env.get(\"COLEGIO\") || \"Colegio piloto\",\n        \"Robot\": String(d.robot),\n        \"Inicio\": String(d.inicio || \"\"),\n        \"Minutos\": minutos,\n        \"Obstáculos\": esquivados,\n        \"Obst. por min\": porMinuto,\n        \"Fin\": fin || \"sin motivo\",\n        \"Tipo de fin\": seguridad ? \"seguridad\" : \"operación\",\n        \"Resultado\": seguridad ? \"Alerta · seguridad\" : \"Normal · operación\",\n        \"Batería motores (V)\": d.volt_motores === undefined ? \"\" : Number(d.volt_motores),\n        \"Batería barredora (V)\": d.volt_servo === undefined ? \"\" : Number(d.volt_servo)\n    }\n};\nmsg.url = env.get(\"URL_SHEETS\");\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.followRedirects = false;   // Apps Script responde con una redirección; la sigue el nodo de más adelante\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 660,
+    "y": 80,
+    "wires": [
+      [
+        "a1b2c3d4e5f60007",
+        "a1b2c3d4e5f60009"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60006",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Transformar evento",
+    "func": "// Entra: JSON de .../evento ({hora, texto}). Sale: una fila para la hoja «Eventos».\nconst d = msg.payload;\nif (typeof d !== \"object\" || d === null || !d.texto) {\n    node.warn(\"Evento descartado: sin texto\");\n    return null;\n}\n\nconst zona = env.get(\"ZONA_HORARIA\") || \"America/Santiago\";\nconst fecha = new Date().toLocaleDateString(\"es-CL\", { timeZone: zona, day: \"2-digit\", month: \"2-digit\", year: \"numeric\" });\nconst texto = String(d.texto);\n\nlet tipo = \"otro\";\nif (texto.startsWith(\"Obstáculo\")) tipo = \"obstáculo\";\nelse if (texto.startsWith(\"Atascado\")) tipo = \"atasco\";\nelse if (texto.startsWith(\"Inicio de limpieza\") || texto.startsWith(\"Fin de limpieza\")) tipo = \"limpieza\";\nelse if (/baja/.test(texto)) tipo = \"batería baja\";\nelse if (texto.startsWith(\"Conectado\")) tipo = \"conexión\";\n\nconst cm = texto.match(/a (\\d+) cm/);\n\nmsg.payload = {\n    clave: env.get(\"CLAVE_SHEETS\"),\n    hoja: \"Eventos\",\n    fila: {\n        \"Fecha\": fecha,\n        \"Colegio\": env.get(\"COLEGIO\") || \"Colegio piloto\",\n        \"Robot\": env.get(\"ROBOT\") || \"lb01\",\n        \"Hora\": String(d.hora || \"\"),\n        \"Tipo\": tipo,\n        \"Distancia (cm)\": cm ? Number(cm[1]) : \"\",\n        \"Detalle\": texto\n    }\n};\nmsg.url = env.get(\"URL_SHEETS\");\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.followRedirects = false;   // Apps Script responde con una redirección; la sigue el nodo de más adelante\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 650,
+    "y": 160,
+    "wires": [
+      [
+        "a1b2c3d4e5f60007",
+        "a1b2c3d4e5f60009"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60007",
+    "type": "http request",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Cargar: fila en Google Sheets",
+    "method": "POST",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 920,
+    "y": 120,
+    "wires": [
+      [
+        "a1b2c3d4e5f6000b"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f6000b",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Seguir la redirección de Google",
+    "func": "// Google Apps Script contesta el POST con una redirección (302) a la página que tiene la respuesta.\n// Salida 1: hay que ir a buscarla con un GET. Salida 2: la respuesta ya llegó.\nif (msg.statusCode === 302 && msg.headers && msg.headers.location) {\n    msg.url = msg.headers.location;\n    msg.headers = {};\n    delete msg.payload;\n    delete msg.followRedirects;\n    return [msg, null];\n}\nif (msg.statusCode >= 400) node.warn(\"Sheets respondió \" + msg.statusCode);\nreturn [null, msg];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1180,
+    "y": 120,
+    "wires": [
+      [
+        "a1b2c3d4e5f6000c"
+      ],
+      [
+        "a1b2c3d4e5f60008"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f6000c",
+    "type": "http request",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Leer respuesta",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 1170,
+    "y": 200,
+    "wires": [
+      [
+        "a1b2c3d4e5f60008"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60008",
+    "type": "debug",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Respuesta de Sheets",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload.ok",
+    "statusType": "msg",
+    "x": 1420,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f60009",
+    "type": "debug",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Fila transformada",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload.fila",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 910,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f6000a",
+    "type": "comment",
+    "z": "a1b2c3d4e5f60001",
+    "name": "E → T → L: MQTT → Node-RED → Google Sheets → Looker Studio",
+    "info": "El estado (cada 2 s) y la conexión no se guardan: solo sirven para la supervisión en vivo.",
+    "x": 300,
+    "y": 40,
+    "wires": []
+  }
+]

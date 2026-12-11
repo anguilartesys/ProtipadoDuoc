@@ -1,0 +1,21 @@
+# Node-RED con el flujo ETL de LimpiaBot.
+#   cp .env.ejemplo .env      (y completar URL_SHEETS y CLAVE_SHEETS)
+#   docker compose up -d      → editor en http://localhost:1880
+# Luego: Menú → Importar → flows.json (ver README.md).
+services:
+  node-red:
+    image: nodered/node-red:4.1
+    restart: unless-stopped
+    ports:
+      - "1880:1880"
+    environment:
+      TZ: America/Santiago
+      URL_SHEETS: ${URL_SHEETS}
+      CLAVE_SHEETS: ${CLAVE_SHEETS}
+      COLEGIO: ${COLEGIO:-Colegio piloto}
+      ROBOT: ${ROBOT:-lb01}
+    volumes:
+      - node_red_datos:/data
+
+volumes:
+  node_red_datos:

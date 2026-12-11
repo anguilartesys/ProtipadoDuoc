@@ -39,6 +39,7 @@ La seguridad (frenar, esquivar, detenerse) la decide el ESP32 aunque no haya int
 | `firmware/LimpiaBot_ESP32` | Programa del ESP32 (Arduino). `pagina.h` es el panel web, generado desde `firmware/panel.html` |
 | `servidor` | API REST en Python Flask, tablero web, pruebas y `Dockerfile` |
 | `simulacion` | Prueba del firmware en el PC con una sala virtual, sin el robot |
+| `etl` | Flujo ETL en Node-RED: MQTT → Google Sheets → Looker Studio. Ver `etl/README.md` |
 | `.github/workflows/pipeline.yml` | Pipeline DevOps |
 | `docs` | Capturas |
 

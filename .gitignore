@@ -5,3 +5,4 @@ __pycache__/
 simulacion/simular
 simulacion/corridas.csv
 binario/
+etl/.env
